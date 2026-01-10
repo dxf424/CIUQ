@@ -27,6 +27,7 @@ import matplotlib.pyplot as plt
 from keras import backend as K
 import scipy.io as scio
 from scipy import stats
+from ciuq.evaluation.metrics import BSS
 from echo.src.base_objective import BaseObjective
 from echo.src.pruners import KerasPruningCallback
 sys.path.append('/glade/work/fanda/optimization/echo_opt')
@@ -100,12 +101,6 @@ def create_res_net(num_filters, leaky_alpha, dropout_alpha):
 
     return model
 
-def BSS(y_true, y_pred):
-    model_brier_score = tf.keras.losses.mean_squared_error(y_true, y_pred)
-    climo_brier_score = tf.keras.losses.mean_squared_error(y_true, tf.ones_like(y_true) * tf.reduce_sum(y_true) / tf.cast(tf.size(y_true), tf.float32))
-    model_brier_skill_score = 1 - model_brier_score / climo_brier_score
-    return model_brier_skill_score
-    
 def parse_args():
     parser = argparse.ArgumentParser(description="Run model with a specified lead time and seed range.")
 

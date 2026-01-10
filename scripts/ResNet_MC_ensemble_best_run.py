@@ -27,6 +27,7 @@ import matplotlib.pyplot as plt
 from keras import backend as K
 import scipy.io as scio
 from scipy import stats
+from ciuq.evaluation.metrics import BSS
 from echo.src.base_objective import BaseObjective
 from echo.src.pruners import KerasPruningCallback
 sys.path.append('/glade/work/fanda/optimization/echo_opt')
@@ -119,12 +120,6 @@ for lead_time in np.arange(10, 70, 10):
         # Assuming it's a Keras model
         predictions = model(data_batch, training=True)
         return predictions.numpy()
-
-    def BSS(y_true, y_pred):
-        model_brier_score = tf.keras.losses.mean_squared_error(y_true, y_pred)
-        climo_brier_score = tf.keras.losses.mean_squared_error(y_true, tf.ones_like(y_true) * tf.reduce_sum(y_true) / tf.cast(tf.size(y_true), tf.float32))
-        model_brier_skill_score = 1 - model_brier_score / climo_brier_score   
-        return model_brier_skill_score
 
     def one_MC_prediction(test_data_scaled):
         # Iterate in chunks

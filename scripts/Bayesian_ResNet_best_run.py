@@ -29,6 +29,8 @@ import scipy.io as scio
 from scipy import stats
 from echo.src.base_objective import BaseObjective
 from echo.src.pruners import KerasPruningCallback
+from ciuq.evaluation.metrics import BSS
+from ciuq.models.bayesian import get_kernel_divergence_fn, get_kernel_posterior_fn
 sys.path.append('/glade/work/fanda/optimization/echo_opt')
 sys.path.append('/glade/work/fanda/util/goes16ci/goes16ci')
 #from models_test import train_conv_net_cpu, train_conv_net_gpu, MinMaxScaler2D
@@ -75,50 +77,6 @@ if __name__ == "__main__":
 
     leaky_alpha = config['conv_net_parameters']['leaky_alpha']
     dropout_alpha = 0
-
-    def get_kernel_posterior_fn(kernel_posterior_scale_mean=-9.0,
-                                    kernel_posterior_scale_stddev=0.1,
-                                    kernel_posterior_scale_constraint=0.2):
-        """
-        Get the kernel posterior distribution
-        # Arguments
-            kernel_posterior_scale_mean (float): kernel posterior's scale mean.
-            kernel_posterior_scale_stddev (float): the initial kernel posterior's scale stddev.
-                ```
-                q(W|x) ~ N(mu, var),
-                log_var ~ N(kernel_posterior_scale_mean, kernel_posterior_scale_stddev)
-                ````
-            kernel_posterior_scale_constraint (float): the log value to constrain the log variance throughout training.
-                i.e. log_var <= log(kernel_posterior_scale_constraint).
-        # Returns
-            kernel_posterior_fn: kernel posterior distribution
-        """
-
-        def _untransformed_scale_constraint(t):
-            return tf.clip_by_value(t, -1000, tf.math.log(kernel_posterior_scale_constraint))
-
-        kernel_posterior_fn = tfp.layers.default_mean_field_normal_fn(
-            untransformed_scale_initializer=tf.random_normal_initializer(
-                mean=kernel_posterior_scale_mean,
-                stddev=kernel_posterior_scale_stddev),
-            untransformed_scale_constraint=_untransformed_scale_constraint)
-        return kernel_posterior_fn
-
-    def get_kernel_divergence_fn(train_size, w=1.0):
-        """
-        Get the kernel Kullback-Leibler divergence function
-        # Arguments
-            train_size (int): size of the training dataset for normalization
-            w (float): weight to the function
-        # Returns
-            kernel_divergence_fn: kernel Kullback-Leibler divergence function
-        """
-
-        def kernel_divergence_fn(q, p, _):  # need the third ignorable argument
-            kernel_divergence = tfp.distributions.kl_divergence(q, p) / tf.cast(train_size, tf.float32)
-            return w * kernel_divergence
-
-        return kernel_divergence_fn
 
     # Convert weights into probability distribution
     def conv(n_filter, n_kernel, strides, inputs, padding = "same"):
@@ -196,14 +154,6 @@ if __name__ == "__main__":
             return elbo_loss
         return elbo
 
-    def BSS(y_true, y_pred):
-        model_brier_score = tf.keras.losses.mean_squared_error(y_true, y_pred)
-
-        climo_brier_score = tf.keras.losses.mean_squared_error(y_true, tf.ones_like(y_true) * tf.reduce_sum(y_true) / tf.cast(tf.size(y_true), tf.float32))
-
-        model_brier_skill_score = 1 - model_brier_score / climo_brier_score
-
-        return model_brier_skill_score
     test_data = scio.loadmat('/glade/work/fanda/processed_CI_data/train_data/test_lead'+str(lead_time)+'.mat')
     test_data_scaled=test_data["test_data_scaled"]
     test_label=test_data["test_label"].squeeze()
