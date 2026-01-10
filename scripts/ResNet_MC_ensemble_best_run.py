@@ -40,27 +40,6 @@ for device in gpus:
     print(device)
     tf.config.experimental.set_memory_growth(device, True)
 
-import numpy as np
-import tensorflow as tf
-from tensorflow import Tensor
-from tensorflow import keras
-from tensorflow.keras.models import Model
-from tensorflow.keras.layers import Input, Conv2D, ReLU, LeakyReLU, BatchNormalization, MaxPooling2D,\
-                                    Add, AveragePooling2D, Flatten, Dense, Dropout, Activation, GaussianDropout, concatenate
-#seed_everything(4835)
-trial_nums = [212, 140, 175, 197, 115, 180]
-for lead_time in np.arange(10, 70, 10):
-    trial_num = trial_nums[int((lead_time-10)/10)]
-    config_file = open('/glade/work/fanda/optimization/echo_opt/'+str(lead_time)+'min/best.yml',"r")
-    config = yaml.load(config_file, Loader=yaml.Loader)
-    test_data = scio.loadmat('/glade/work/fanda/processed_CI_data/train_data/test_lead'+str(lead_time)+'.mat')
-    test_data_scaled = test_data['test_data_scaled']
-    test_label = test_data['test_label'].squeeze()
-    def relu_bn_drop(inputs,leaky_alpha,dropout_alpha):
-        relu = LeakyReLU(alpha=leaky_alpha)(inputs)#relu = ReLU()(bn)
-        bn = BatchNormalization(-1)(relu)
-        drop = Dropout(dropout_alpha)(bn)#Dropout(dropout_alpha)(bn)
-        return drop
 
     def residual_block(x, leaky_alpha, dropout_alpha, downsample, filters, kernel_size=3, broader=False):
         y = Conv2D(kernel_size=kernel_size,

@@ -41,16 +41,6 @@ for device in gpus:
     print(device)
     tf.config.experimental.set_memory_growth(device, True)
 
-import numpy as np
-import tensorflow as tf
-from tensorflow import Tensor
-from tensorflow import keras
-import tensorflow_probability as tfp
-from tensorflow.keras.models import Model
-from tensorflow.keras.layers import Input, Conv2D, ReLU, LeakyReLU, BatchNormalization, MaxPooling2D,\
-                                    Add, AveragePooling2D, Flatten, Dense, Dropout, Activation, concatenate
-# Metric functions
-from sklearn.metrics import confusion_matrix, mean_squared_error, brier_score_loss, roc_auc_score, accuracy_score
 
 import argparse
 def relu_bn_drop(inputs,leaky_alpha,dropout_alpha):

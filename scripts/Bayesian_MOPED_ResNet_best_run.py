@@ -50,19 +50,6 @@ from tensorflow.keras.layers import Input, Conv2D, ReLU, LeakyReLU, BatchNormali
 # Metric functions
 from sklearn.metrics import confusion_matrix, mean_squared_error, brier_score_loss, roc_auc_score, accuracy_score
 
-import argparse
-
-def parse_args():
-    parser = argparse.ArgumentParser(description="Run model with a specified lead time.")
-
-    parser.add_argument(
-        "--lead_time",
-        type=int,
-        default=10,
-        help="Lead time for prediction (default: 10)"
-    )
-
-    return parser.parse_args()
 
 if __name__ == "__main__":
     args = parse_args()

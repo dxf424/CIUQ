@@ -37,31 +37,6 @@ sys.path.append('/glade/work/fanda/util/goes16ci/goes16ci')
 import optuna
 gpus = tf.config.get_visible_devices("GPU")
 
-#seed_everything(4835)
-import numpy as np
-import tensorflow as tf
-from tensorflow import Tensor
-from tensorflow import keras
-import tensorflow_probability as tfp
-from tensorflow.keras.models import Model
-from tensorflow.keras.layers import Input, Conv2D, ReLU, LeakyReLU, BatchNormalization, MaxPooling2D,\
-                                    Add, AveragePooling2D, Flatten, Dense, Dropout, Activation, concatenate
-# Metric functions
-from sklearn.metrics import confusion_matrix, mean_squared_error, brier_score_loss, roc_auc_score, accuracy_score
-
-import argparse
-
-def parse_args():
-    parser = argparse.ArgumentParser(description="Run model with a specified lead time.")
-
-    parser.add_argument(
-        "--lead_time",
-        type=int,
-        default=10,
-        help="Lead time for prediction (default: 10)"
-    )
-
-    return parser.parse_args()
 
 if __name__ == "__main__":
     args = parse_args()
