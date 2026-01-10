@@ -7,6 +7,11 @@ evaluating Bayesian ResNet variants (including MOPED initialization) for convect
 initiation prediction. The core Bayesian building blocks live in `src/ciuq/models/bayesian.py`,
 and the executable experiment scripts live in `src/ciuq/pipelines/`.
 
+Related paper: https://arxiv.org/abs/2507.16219
+
+**Bayesian Deep Learning for Convective Initiation Nowcasting Uncertainty Estimation**  
+Da Fan, David John Gagne II, Steven J. Greybush, Eugene E. Clothiaux, John S. Schreck, Chaopeng Shen
+
 ## Directory layout
 - `src/ciuq/models/`: Model-building utilities and shared Bayesian helpers.
   - `bayesian.py`: Shared builders for Bayesian ResNet, deterministic ResNet, and MOPED variants.
