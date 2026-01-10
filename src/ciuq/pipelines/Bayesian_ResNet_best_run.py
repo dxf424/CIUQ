@@ -30,7 +30,7 @@ from scipy import stats
 from echo.src.base_objective import BaseObjective
 from echo.src.pruners import KerasPruningCallback
 from ciuq.evaluation.metrics import BSS
-from ciuq.models.bayesian_utils import get_kernel_divergence_fn, get_kernel_posterior_fn
+from ciuq.models.bayesian import build_bayesian_resnet, build_elbo_loss
 sys.path.append('/glade/work/fanda/optimization/echo_opt')
 sys.path.append('/glade/work/fanda/util/goes16ci/goes16ci')
 #from models_test import train_conv_net_cpu, train_conv_net_gpu, MinMaxScaler2D
@@ -70,89 +70,14 @@ def main():
     print("Lead time =", lead_time)
     config_file = open('/glade/work/fanda/optimization/echo_opt/Bayesian_'+str(lead_time)+'min/best.yml',"r")
     config = yaml.load(config_file, Loader=yaml.Loader)
-    # Define posterior
-    kernel_posterior_scale_mean=config['conv_net_parameters']['kernel_posterior_scale_mean']#-9.0,
-    kernel_posterior_scale_stddev=0.1,
-    kernel_posterior_scale_constraint=0.2
+    kernel_posterior_scale_mean = config['conv_net_parameters'][
+        'kernel_posterior_scale_mean'
+    ]
+    kernel_posterior_scale_stddev = 0.1
+    kernel_posterior_scale_constraint = 0.2
 
     leaky_alpha = config['conv_net_parameters']['leaky_alpha']
     dropout_alpha = 0
-
-    # Convert weights into probability distribution
-    def conv(n_filter, n_kernel, strides, inputs, padding = "same"):
-        conv1 = tfp.layers.Convolution2DFlipout(n_filter, n_kernel, strides=strides, padding=padding, kernel_posterior_fn=get_kernel_posterior_fn(), kernel_divergence_fn=None, data_format="channels_last") #kernel_divergence_fn=None, 
-        w = conv1.add_weight(name=conv1.name + '/kl_loss_weight', initializer=tf.initializers.constant(1.0), trainable=False)#False)
-        conv1.kernel_divergence_fn = get_kernel_divergence_fn(config['conv_net_parameters']['batch_size'], w)  
-        return conv1(inputs)
-
-    def relu_bn_drop(inputs):
-        relu = LeakyReLU(alpha=leaky_alpha)(inputs)#relu = ReLU()(bn)
-        bn = BatchNormalization(-1)(relu)
-        drop = Dropout(dropout_alpha)(bn)
-        return drop
-
-    def residual_block(x, downsample, filters, kernel_size=3, broader=False):
-        y = conv(filters, kernel_size, 1 if not downsample else 2, x)
-        y = relu_bn_drop(y)
-        y = conv(filters, kernel_size, 1, y)
-        if downsample:
-            x = conv(filters, 1, 2, x, padding="same")
-        out = Add()([y, x])
-        out = relu_bn_drop(out)
-        return out
-
-    def create_res_net():
-        inputs = Input(shape=(32, 32, 7))
-        num_filters = config['conv_net_parameters']['min_filters']
-        x = conv(num_filters, 7, 1, inputs)
-        t = relu_bn_drop(x)
-        num_blocks_list = [2, 2, 2]
-        for i in range(len(num_blocks_list)):
-            num_blocks = num_blocks_list[i]
-            for j in range(num_blocks):
-                t = residual_block(t, downsample=(j==0 and i!=0), filters=num_filters)
-            num_filters *= 2
-
-        t = AveragePooling2D(padding="same", data_format="channels_last")(t)
-        t = Flatten()(t)
-        dense1 = tfp.layers.DenseFlipout(
-            1024,
-            kernel_posterior_fn=get_kernel_posterior_fn(),
-            kernel_divergence_fn=None)
-        w = dense1.add_weight(name = dense1.name+'/kl_loss_weight', shape=(), initializer=tf.initializers.constant(1.0), trainable=False)#False)
-        dense1.kernel_divergence_fn = get_kernel_divergence_fn(config['conv_net_parameters']['batch_size'], w)
-        t = dense1(t)
-        dense2 = tfp.layers.DenseFlipout(
-            1,
-            kernel_posterior_fn=get_kernel_posterior_fn(),
-            activation='sigmoid',
-            kernel_divergence_fn=None)
-        w = dense2.add_weight(name = dense2.name+'/kl_loss_weight', shape=(), initializer=tf.initializers.constant(1.0), trainable=False)#False)
-        dense2.kernel_divergence_fn = get_kernel_divergence_fn(config['conv_net_parameters']['batch_size'], w)
-        outputs = dense2(t)
-        model = Model(inputs, outputs)
-        return model
-
-    # Define log-likelihood
-    def neg_log_likelihood_bayesian(y_true, y_pred):
-        labels_distribution = tfp.distributions.Categorical(logits=y_pred)
-        log_likelihood = labels_distribution.log_prob(tf.argmax(input=y_true, axis=1))
-        loss = -tf.reduce_mean(input_tensor=log_likelihood)
-        return loss
-
-    def neg_log_likelihood(y_true, y_pred):
-        y_pred_softmax = keras.layers.Activation('softmax')(y_pred)  # logits to softmax
-        loss = keras.losses.categorical_crossentropy(y_true, y_pred_softmax)
-        return loss
-
-    # ELBO loss function
-    def get_elbo(num):
-        def elbo(y_true, y_pred, kl_weight=1.0, kl_start_epoch=0, annealing_factor=50):
-            neg_log_likelihood = tf.losses.binary_crossentropy(y_true, y_pred)
-            kl_divergence = sum(model.losses) 
-            elbo_loss = neg_log_likelihood + kl_weight * kl_divergence / (len(train_label) * num)#*(4-5), step down around 21 epoch#config['conv_net_parameters']['batch_size']
-            return elbo_loss
-        return elbo
 
     test_data = scio.loadmat('/glade/work/fanda/processed_CI_data/train_data/test_lead'+str(lead_time)+'.mat')
     test_data_scaled=test_data["test_data_scaled"]
@@ -160,12 +85,22 @@ def main():
     print(np.shape(test_data_scaled))
     print(np.shape(test_label))
     num=config['conv_net_parameters']['num']
-    model = create_res_net()
+    model = build_bayesian_resnet(
+        batch_size=config['conv_net_parameters']['batch_size'],
+        min_filters=config['conv_net_parameters']['min_filters'],
+        leaky_alpha=leaky_alpha,
+        dropout_rate=dropout_alpha,
+        kernel_posterior_scale_mean=kernel_posterior_scale_mean,
+        kernel_posterior_scale_stddev=kernel_posterior_scale_stddev,
+        kernel_posterior_scale_constraint=kernel_posterior_scale_constraint,
+    )
     optimizer = keras.optimizers.Adam(learning_rate=config['conv_net_parameters']['learning_rate'])
+    train_size = config['conv_net_parameters'].get("train_size", len(test_label))
+    elbo_loss = build_elbo_loss(model, train_size, num)
     model.compile(
         optimizer=optimizer,
-        loss=get_elbo(num),
-        metrics=[get_elbo(num),'binary_crossentropy','AUC',BSS]
+        loss=elbo_loss,
+        metrics=[elbo_loss,'binary_crossentropy','AUC',BSS]
     )
 
     fn = "/glade/work/fanda/model_save/model_Bay_"+str(lead_time)+"min_best.h5"
